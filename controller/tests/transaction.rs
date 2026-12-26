@@ -363,6 +363,40 @@ fn basic_transaction_api(test_dir: &'static str) -> Result<(), libwallet::Error>
 		api1.cancel_tx(mask1, None, Some(slate_1.id))?;
 	}
 
+	// wallet 1 can not finalize sent transaction as invoice
+	{
+		let args = InitTxArgs {
+			src_acct_name: None,
+			amount: 1,
+			minimum_confirmations: 2,
+			max_outputs: 500,
+			num_change_outputs: 1,
+			selection_strategy_is_use_all: true,
+			..Default::default()
+		};
+		let mut slate = api1.init_send_tx(mask1, args)?;
+		api1.tx_lock_outputs(mask1, &slate)?;
+
+		wallet::controller::foreign_single_use(
+			wallet2.clone(),
+			PathBuf::from(test_dir),
+			mask2_i.clone(),
+			|api| {
+				slate = api.receive_tx(&slate, None, None)?;
+				Ok(())
+			},
+		)?;
+
+		slate.state = SlateState::Invoice2;
+		assert_eq!(
+			api1.finalize_tx(mask1, &slate).unwrap_err(),
+			libwallet::Error::SlateState
+		);
+
+		api1.cancel_tx(mask1, None, Some(slate.id))?;
+		api2.cancel_tx(mask2, None, Some(slate.id))?;
+	}
+
 	// Estimate fee and locked amount for a transaction
 	{
 		let init_args = InitTxArgs {
