@@ -233,6 +233,20 @@ where
 	};
 
 	if sl.state == SlateState::Invoice2 {
+		// Only an invoice issued by this wallet can be finalized.
+		let issued = updater::retrieve_txs(w, None, Some(sl.id), None, None, false)?
+			.iter()
+			.any(|t| {
+				t.tx_type == TxLogEntryType::TxReceived
+					&& matches!(
+						t.tx_slate_state,
+						Some(SlateState::Invoice1) | Some(SlateState::Invoice2)
+					)
+			});
+		if !issued {
+			return Err(Error::SlateState);
+		}
+
 		// Add our contribution to the offset
 		sl.adjust_offset(&w.keychain(keychain_mask)?, &context)?;
 
